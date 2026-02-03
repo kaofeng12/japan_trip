@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>5人日本分帳管家</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #27ae60; --warning: #e74c3c; --bg: #f5f7fa; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); margin: 0; padding: 15px; color: #333; }
+        .section { background: white; border-radius: 16px; padding: 16px; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        h3 { margin: 0 0 12px 0; font-size: 16px; color: var(--primary); border-left: 4px solid var(--primary); padding-left: 8px; }
+        
+        /* 信用卡進度條 */
+        .card-stat { display: flex; justify-content: space-between; margin-bottom: 4px; font-weight: bold; font-size: 13px; }
+        .progress { background: #eee; height: 10px; border-radius: 5px; overflow: hidden; margin-bottom: 12px; }
+        .progress-bar { background: var(--accent); height: 100%; width: 0%; transition: 0.4s ease; }
+        .progress-bar.over { background: var(--warning); }
+
+        /* 按鈕群組 */
+        .btn-group { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+        .btn { border: 1px solid #ddd; padding: 10px 2px; text-align: center; border-radius: 8px; cursor: pointer; background: white; font-size: 13px; }
+        .btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .btn.multi.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+        .input-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+        input, select { flex: 1; padding: 12px; border: 1px solid #ccc; border-radius: 10px; font-size: 16px; box-sizing: border-box; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 13px; color: #666; }
+
+        .toggle-group { display: flex; gap: 8px; margin-bottom: 15px; }
+        .toggle-btn { flex: 1; padding: 10px; text-align: center; border: 1px solid #ddd; border-radius: 8px; cursor: pointer; }
+        .toggle-btn.active { background: #eee; border-color: #999; font-weight: bold; }
+
+        /* 各付各輸入區 */
+        #eachInputs { background: #f9f9f9; padding: 12px; border-radius: 10px; display: none; margin-bottom: 10px; }
+        .name-input { display: flex; align-items: center; margin-bottom: 8px; gap: 10px; }
+        .name-input span { width: 40px; font-weight: bold; }
+
+        .submit-btn { background: var(--primary); color: white; border: none; padding: 16px; width: 100%; border-radius: 12px; font-weight: bold; font-size: 18px; margin: 10px 0; }
+        .copy-btn { background: #3498db; color: white; border: none; padding: 10px; width: 100%; border-radius: 8px; font-weight: bold; margin-bottom: 10px; }
+
+        /* 歷史明細 */
+        .log-item { border-bottom: 1px solid #eee; padding: 12px 0; position: relative; }
+        .log-header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 4px; }
+        .log-detail { font-size: 12px; color: #666; }
+        .delete-btn { color: var(--warning); border: none; background: none; font-size: 12px; padding: 5px; cursor: pointer; float: right; }
+
+        .summary-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #eee; }
+    </style>
+</head>
+<body>
+
+    <div class="section">
+        <div class="input-row">
+            <label style="margin:0">目前匯率：</label>
+            <input type="number" id="rate" value="0.21" step="0.001" style="padding:5px 10px">
+        </div>
+        <div class="card-stat"><span>吉鶴卡累計 (上限 4萬)</span><span id="jiheVal">0 / 40,000</span></div>
+        <div class="progress"><div id="jiheBar" class="progress-bar"></div></div>
+        <div class="card-stat"><span>CUBE卡累計</span><span id="cubeVal">0</span></div>
+    </div>
+
+    <div class="section">
+        <h3>💰 新增記帳</h3>
+        
+        <label>1. 誰付錢？</label>
+        <div class="btn-group" id="payerGroup">
+            <div class="btn active" onclick="selectPayer('楓')">楓</div>
+            <div class="btn" onclick="selectPayer('冬')">冬</div>
+            <div class="btn" onclick="selectPayer('傑')">傑</div>
+            <div class="btn" onclick="selectPayer('穎')">穎</div>
+            <div class="btn" onclick="selectPayer('天')">天</div>
+        </div>
+
+        <label>2. 誰參與分攤？</label>
+        <div class="btn-group" id="sharerGroup">
+            <div class="btn multi active" onclick="toggleSharer('楓')">楓</div>
+            <div class="btn multi active" onclick="toggleSharer('冬')">冬</div>
+            <div class="btn multi active" onclick="toggleSharer('傑')">傑</div>
+            <div class="btn multi active" onclick="toggleSharer('穎')">穎</div>
+            <div class="btn multi active" onclick="toggleSharer('天')">天</div>
+        </div>
+
+        <div class="toggle-group">
+            <div id="modeEqual" class="toggle-btn active" onclick="setMode('equal')">平分模式</div>
+            <div id="modeEach" class="toggle-btn" onclick="setMode('each')">各付各的</div>
+        </div>
+
+        <div id="equalInput">
+            <input type="number" id="totalJpy" placeholder="輸入總日幣金額 (JPY)">
+        </div>
+
+        <div id="eachInputs">
+            <div id="individualList"></div>
+        </div>
+
+        <input type="text" id="desc" placeholder="品項名稱 (如：拉麵)">
+        <select id="cardSelect">
+            <option value="吉鶴卡">聯邦吉鶴卡 (4萬上限)</option>
+            <option value="CUBE卡">國泰CUBE卡</option>
+            <option value="現金">現金 / 其他</option>
+        </select>
+        
+        <button class="submit-btn" onclick="saveRecord()">儲存紀錄</button>
+    </div>
+
+    <div class="section">
+        <h3>📊 結算摘要 (TWD)</h3>
+        <div id="summary"></div>
+        <button class="copy-btn" onclick="copyResult()" style="margin-top:10px">一鍵複製分帳結果</button>
+    </div>
+
+    <div class="section">
+        <h3>📜 歷史明細</h3>
+        <div id="history"></div>
+        <button style="margin-top:30px; background:none; color:#ccc; border:none; width:100%" onclick="if(confirm('確定清除？')){localStorage.clear(); location.reload();}">清除所有資料</button>
+    </div>
+
+<script>
+    const NAMES = ['楓', '冬', '傑', '穎', '天'];
+    let currentPayer = '楓';
+    let currentSharers = [...NAMES];
+    let currentMode = 'equal';
+    let records = JSON.parse(localStorage.getItem('trip_data_v5')) || [];
+    const JIHE_LIMIT = 40000;
+
+    function init() {
+        const list = document.getElementById('individualList');
+        NAMES.forEach(n => {
+            list.innerHTML += `<div class="name-input" id="row_${n}"><span>${n}</span><input type="number" class="ind-jpy" id="input_${n}" placeholder="日幣"></div>`;
+        });
+        render();
+    }
+
+    function selectPayer(n) {
+        currentPayer = n;
+        document.querySelectorAll('#payerGroup .btn').forEach(b => b.classList.toggle('active', b.innerText === n));
+    }
+
+    function toggleSharer(n) {
+        if(currentSharers.includes(n)) {
+            currentSharers = currentSharers.filter(s => s !== n);
+        } else {
+            currentSharers.push(n);
+        }
+        document.querySelectorAll('#sharerGroup .btn').forEach(b => {
+            if(b.innerText === n) b.classList.toggle('active');
+        });
+        document.getElementById('row_'+n).style.opacity = currentSharers.includes(n) ? '1' : '0.3';
+    }
+
+    function setMode(m) {
+        currentMode = m;
+        document.getElementById('modeEqual').classList.toggle('active', m === 'equal');
+        document.getElementById('modeEach').classList.toggle('active', m === 'each');
+        document.getElementById('equalInput').style.display = m === 'equal' ? 'block' : 'none';
+        document.getElementById('eachInputs').style.display = m === 'each' ? 'block' : 'none';
+    }
+
+    function saveRecord() {
+        const desc = document.getElementById('desc').value || '未命名消費';
+        const card = document.getElementById('cardSelect').value;
+        const rate = parseFloat(document.getElementById('rate').value);
+        let details = [];
+        let totalJpy = 0;
+
+        if(currentMode === 'equal') {
+            const j = parseFloat(document.getElementById('totalJpy').value);
+            if(!j || currentSharers.length === 0) return alert('請輸入金額並至少勾選一人');
+            totalJpy = j;
+            const perTwd = Math.round((j * rate) / currentSharers.length);
+            currentSharers.forEach(n => details.push({name: n, twd: perTwd}));
+        } else {
+            currentSharers.forEach(n => {
+                const j = parseFloat(document.getElementById('input_'+n).value) || 0;
+                if(j > 0) {
+                    totalJpy += j;
+                    details.push({name: n, twd: Math.round(j * rate)});
+                }
+            });
+            if(totalJpy === 0) return alert('請輸入分攤金額');
+        }
+
+        const totalTwd = details.reduce((sum, d) => sum + d.twd, 0);
+        records.push({ id: Date.now(), desc, card, payer: currentPayer, totalJpy, totalTwd, details, rate });
+        localStorage.setItem('trip_data_v5', JSON.stringify(records));
+        
+        render();
+        // 清空
+        document.getElementById('desc').value = '';
+        document.getElementById('totalJpy').value = '';
+        document.querySelectorAll('.ind-jpy').forEach(i => i.value = '');
+    }
+
+    function deleteRecord(id) {
+        if(!confirm('確定刪除此筆紀錄？')) return;
+        records = records.filter(r => r.id !== id);
+        localStorage.setItem('trip_data_v5', JSON.stringify(records));
+        render();
+    }
+
+    function render() {
+        const history = document.getElementById('history');
+        const summaryDiv = document.getElementById('summary');
+        let balances = {};
+        let cardTotals = {'吉鶴卡': 0, 'CUBE卡': 0};
+        NAMES.forEach(n => balances[n] = 0);
+
+        history.innerHTML = '';
+        records.forEach(r => {
+            balances[r.payer] += r.totalTwd;
+            r.details.forEach(d => balances[d.name] -= d.twd);
+            if(cardTotals.hasOwnProperty(r.card)) cardTotals[r.card] += r.totalTwd;
+
+            const div = document.createElement('div');
+            div.className = 'log-item';
+            div.innerHTML = `
+                <div class="log-header">
+                    <span>${r.desc} (${r.card})</span>
+                    <span>NT$${r.totalTwd.toLocaleString()}</span>
+                </div>
+                <div class="log-detail">
+                    ${r.payer} 墊付 ¥${r.totalJpy} | 分攤：${r.details.map(d => d.name+'$'+d.twd).join(',')}
+                    <button class="delete-btn" onclick="deleteRecord(${r.id})">刪除</button>
+                </div>`;
+            history.prepend(div);
+        });
+
+        // 更新卡片
+        const jihe = cardTotals['吉鶴卡'];
+        document.getElementById('jiheVal').innerText = `${jihe.toLocaleString()} / ${JIHE_LIMIT.toLocaleString()}`;
+        const per = Math.min((jihe/JIHE_LIMIT)*100, 100);
+        document.getElementById('jiheBar').style.width = per + '%';
+        document.getElementById('jiheBar').classList.toggle('over', jihe > JIHE_LIMIT);
+        document.getElementById('cubeVal').innerText = cardTotals['CUBE卡'].toLocaleString();
+
+        // 更新結算
+        summaryDiv.innerHTML = NAMES.map(n => {
+            const b = balances[n];
+            return `<div class="summary-row"><span>${n}</span><span style="color:${b>=0?'#27ae60':'#e74c3c'}">${b>=0?'多墊了':'應支付'} $${Math.abs(b).toLocaleString()}</span></div>`;
+        }).join('');
+    }
+
+    function copyResult() {
+        let text = "✈️ 日本旅遊分帳結算 (TWD)\n------------------\n";
+        const summaryRows = document.querySelectorAll('.summary-row');
+        summaryRows.forEach(row => {
+            text += row.innerText + "\n";
+        });
+        text += "\n吉鶴卡目前累計：" + document.getElementById('jiheVal').innerText;
+        
+        navigator.clipboard.writeText(text).then(() => alert('已複製結算文字，可貼至 LINE 群組！'));
+    }
+
+    init();
+</script>
+</body>
+</html>
